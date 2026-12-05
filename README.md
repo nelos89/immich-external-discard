@@ -37,7 +37,7 @@ export IMMICH_API_KEY=...        # key of the photos' owner
 # 2. Move the files into /srv/photos/_Discarded/...
 ./immich_external_discard.py move --map /mnt/media/photos=/srv/photos
 
-# 3. Delete their records in Immich (needs a key with asset.delete)
+# 3. Delete their records in Immich (needs a key with asset.read and asset.delete)
 ./immich_external_discard.py forget --map /mnt/media/photos=/srv/photos
 ```
 
@@ -67,10 +67,20 @@ albums and faces of the old ones are lost once `forget` has run).
   asset that is not being discarded uses the same file.
 - `forget` only deletes records whose file is already in the discard folder and gone
   from its original place.
+- Records that are already gone from Immich (e.g. deleted by hand) are skipped, so one
+  missing ID doesn't make Immich reject the whole batch.
 - Use a key with the fewest permissions you can. `plan` and `move` only need to read
-  assets; keep `asset.delete` for `forget`.
+  assets; keep `asset.delete` for `forget`, ideally on a temporary key you delete after.
 
-Tested with Immich v3.3.5.
+### Network mounts (NAS over SMB/NFS)
+
+Run `move` and `forget` through the **same writable mount**. If you check the files
+through a second mount (say, a read-only one), its cache can keep showing moved files
+for a while, and `forget` will skip them until it catches up.
+
+Tested with Immich v3.3.5: `plan` against a real external library on a NAS, and the
+whole cycle (`plan`, `move`, `forget`, `undo`) with `test_cycle.py`, which fakes the
+Immich API on temporary folders.
 
 ## License
 

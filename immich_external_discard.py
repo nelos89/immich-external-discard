@@ -81,6 +81,18 @@ class Immich:
     def asset(self, asset_id):
         return self.call("GET", f"/assets/{asset_id}")
 
+    def exists(self, asset_id):
+        """True if the asset record still exists (trashed counts as existing)."""
+        req = urllib.request.Request(f"{self.api}/assets/{asset_id}",
+                                     headers={"x-api-key": self.key, "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60):
+                return True
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404):
+                return False
+            sys.exit(f"Immich API GET /assets/{asset_id}: HTTP {e.code} {e.read().decode()[:200]}")
+
 
 def parse_maps(values):
     maps = []
@@ -168,7 +180,7 @@ def main():
     if args.command == "undo":
         back = 0
         for e in log.values():
-            if e.get("state") != "moved":
+            if e.get("state") not in ("moved", "forgotten"):
                 continue
             src, dst = Path(e["host_root"]) / e["to"], Path(e["host_root"]) / e["from"]
             if src.is_file() and not dst.exists():
@@ -180,9 +192,27 @@ def main():
         return
 
     if args.command == "forget":
-        ids = [e["id"] for e in log.values() if e.get("state") == "moved"
-               and (Path(e["host_root"]) / e["to"]).is_file()
-               and not (Path(e["host_root"]) / e["from"]).exists()]
+        moved = [e for e in log.values() if e.get("state") == "moved"]
+        ids, gone, unsure = [], 0, []
+        for e in moved:
+            # Immich rejects the whole batch (HTTP 400) if one ID no longer exists,
+            # e.g. a record you already deleted by hand: skip those.
+            if not immich.exists(e["id"]):
+                append_log(args.log, {**e, "state": "forgotten", "date": now()})
+                gone += 1
+                continue
+            src, dst = Path(e["host_root"]) / e["from"], Path(e["host_root"]) / e["to"]
+            if dst.is_file() and not src.exists():
+                ids.append(e["id"])
+            else:
+                unsure.append(str(src))
+        if gone:
+            print(f"already gone from Immich: {gone} (marked as forgotten)")
+        if unsure:
+            print(f"skipped {len(unsure)}: the original still shows up or the moved file doesn't.")
+            print("  On a network mount this can be a stale cache: check the paths and run 'forget' again.")
+            for s in unsure[:5]:
+                print(f"  {s}")
         print(f"records to delete in Immich (file already in {args.discard_dir}): {len(ids)}")
         for i in range(0, len(ids), 500):
             batch = ids[i:i + 500]
