@@ -1,0 +1,4 @@
+discarded.jsonl
+*.jsonl
+__pycache__/
+.env
