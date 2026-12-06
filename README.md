@@ -85,3 +85,5 @@ Immich API on temporary folders.
 ## License
 
 MIT
+
+Made by [Manel García Pérez](https://manel.latribu.casa) for his family's photo library.
